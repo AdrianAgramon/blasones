@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Blasones</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Blasones">
+<meta name="theme-color" content="#1b1614">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icono-180.png">
+<link rel="icon" href="icono-180.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body class="t-ini">
+<canvas id="mapa"></canvas>
+
+<div id="hud" hidden>
+  <header id="sup">
+    <div class="res" id="rCom"></div><div class="res" id="rMad"></div><div class="res" id="rOro"></div><div class="res" id="rPie"></div>
+    <button id="bMenu" aria-label="Menú"><svg viewBox="0 0 20 20" width="20" height="20"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/></svg></button>
+  </header>
+  <div id="meta"></div>
+  <div id="consejo" hidden><p></p><button aria-label="Cerrar consejo">Vale</button></div>
+  <div id="aviso" role="status"></div>
+  <div id="pie">
+    <section id="panel" hidden></section>
+    <nav id="barra">
+      <button id="bDes" aria-label="Deshacer">Deshacer</button>
+      <button id="bTec">Reino</button>
+      <button id="bSig">Tropa</button>
+      <button id="bFin" class="prin">Fin de turno</button>
+    </nav>
+  </div>
+</div>
+
+<div id="capa" hidden></div>
+<script src="temas.js"></script>
+<script src="enigmas.js"></script>
+<script src="motor.js"></script>
+<script src="arte-datos.js"></script>
+<script src="arte.js"></script>
+<script src="ia.js"></script>
+<script src="ui.js"></script>
+<script>(function(){
+  var viejo=!(window.CSS&&CSS.supports&&CSS.supports('inset','0')), falta=!window.__b||typeof M==='undefined'||typeof IA==='undefined'||typeof ENIG==='undefined'||typeof ATLAS==='undefined'||typeof ARTE==='undefined';
+  if(!viejo&&!falta) return;
+  document.body.innerHTML='<div style="font:18px/1.5 sans-serif;color:#f3e6c8;padding:60px 30px;max-width:560px;margin:auto">'+(viejo?'<p>Este aparato tiene un sistema demasiado antiguo para Blasones. Hace falta iOS o iPadOS 14.5 o posterior: mira en Ajustes, General, Actualización de software.</p>':'<p>El juego no se ha descargado entero. Comprueba la conexión y vuelve a intentarlo.</p><button onclick="location.reload()" style="font:600 18px sans-serif;padding:14px 26px;border:0;border-radius:12px;background:#b3261e;color:#fff">Reintentar</button>')+'</div>';
+})()</script>
+</body>
+</html>
