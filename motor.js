@@ -1,6 +1,7 @@
 // Blasones · reglas del juego. Sin pantalla: se puede ejecutar en Node para simular partidas.
 (function (root) {
 'use strict';
+const L=root.L||(a=>a);
 const K = 2.6;
 const UNI = {
   lancero:   {nom:'Lancero',   coste:[12,6,0],  atk:3,  def:3,  mov:2, alc:1, edad:0, des:'Barato y firme. Machaca a la caballería.'},
@@ -91,8 +92,9 @@ function nueva(op){
   // op: {semilla,tam:'p'|'m'|'g',rivales,dif:0..2,modo:'conquista'|'asedio'|'maravilla',hasta,edad,res,mision}
   const D={p:[10,13],m:[13,17],g:[16,21]}[op.tam||'p'];
   for(let intento=0;intento<200;intento++){
-    const S={v:2,tema:op.tema||'oro',paz:{},enfado:{},rng:(op.semilla+intento*7919)|0,W:D[0],H:D[1],modo:op.modo||'conquista',dif:op.dif==null?1:op.dif,mision:op.mision==null?-1:op.mision,turno:1,actual:0,sig:1,tiles:[],ciudades:[],unidades:[],jug:[],fin:null,expl:[],hasta:op.hasta||0,prox:null,
+    const S={v:2,varia:op.varia===false?0:1,tema:op.tema||'oro',paz:{},enfado:{},rng:(op.semilla+intento*7919)|0,W:D[0],H:D[1],modo:op.modo||'conquista',dif:op.dif==null?1:op.dif,mision:op.mision==null?-1:op.mision,turno:1,actual:0,sig:1,tiles:[],ciudades:[],unidades:[],jug:[],fin:null,expl:[],hasta:op.hasta||0,prox:null,
       stats:{bajas:0,perdidas:0,tomadas:0}};
+    if(S.modo!=='asedio') S.metaG=op.metaG||{p:10,m:12,g:14}[op.tam||'p']+(op.dura==null?3:op.dura); if(op.olaK) S.olaK=op.olaK; // meta de gloria a medida (misiones y duración)
     if(genera(S,op)) return S;
   }
   throw new Error('mapa');
@@ -121,9 +123,9 @@ function genera(S,op){
   const nom=(op.nombres||NOMBRES).slice(); for(let k=nom.length-1;k>0;k--){const z=ri(S,k+1);[nom[k],nom[z]]=[nom[z],nom[k]];}
   const pon=(i,j,cap)=>{ const c={id:S.ciudades.length,i,j,nom:cap&&op.casas?op.casas[j].cap:nom[S.ciudades.length%nom.length],niv:cap?2:1,hp:0,cap:!!cap,ent:0,mar:0}; S.tiles[i].t='llano'; S.tiles[i].oro=0; S.ciudades.push(c); reclama(S,c); return c; };
   const total=asedio?3:{p:7,m:11,g:15}[op.tam||'p'];
-  const mult=[.8,1,1.2][S.dif];
+  const mult=MULT[S.dif];
   for(let j=0;j<n;j++) S.jug.push({id:j,nom:op.casas?op.casas[j].nom:REINOS[j],casa:op.casas?op.casas[j].n:j,bon:op.casas?op.casas[j].bon:null,hum:j===0,res:[...(op.res||[30,30,20]),op.res?25:12].slice(0,4),edad:op.edad||0,tec:{},vivo:true,mult:j===0?1:mult});
-  if(asedio) S.jug.push({id:1,nom:op.barb||'Bárbaros',casa:-1,hum:false,res:[0,0,0],edad:0,tec:{},vivo:true,mult:1,barb:true});
+  if(asedio) S.jug.push({id:1,nom:op.barb||L('Bárbaros','Barbarians'),casa:-1,hum:false,res:[0,0,0],edad:0,tec:{},vivo:true,mult:1,barb:true});
   caps.forEach((i,j)=>pon(i,j,true));
   // recursos justos alrededor de cada capital
   for(const i of caps){ const an=radio(S,i,2).filter(k=>k!==i); for(const k of vecinos(S,i)) if(!pisable(S.tiles[k])) S.tiles[k].t='llano';
@@ -144,14 +146,15 @@ function genera(S,op){
   numera(S); catan(S);
   for(let j=0;j<n;j++){ const c=S.ciudades[j]; crea(S,j,'lancero',c.i); const l=libreJunto(S,c); if(l>=0)crea(S,j,S.dif>1&&j>0?'arquero':'lancero',l);
     if(asedio){ const m=libreJunto(S,c); if(m>=0)crea(S,j,'arquero',m); } }
-  S.expl=S.tiles.map(()=>0); if(asedio){ S.expl=S.tiles.map(()=>1); prepOla(S,3); }
+  S.expl=S.tiles.map(()=>0); if(asedio){ S.expl=S.tiles.map(()=>1); prepOla(S,2); }
   explora(S);
   S.unidades.forEach(u=>{u.mov=false;u.atq=false;});
   return true;
 }
 function numera(S){ S.tiles.forEach((t,i)=>{ delete t.n; if(pisable(t)&&vecinos(S,i).some(k=>S.tiles[k].t==='agua')) t.costa=1; }); }
-function catan(S){ S.v=3; S.catan=1; S.ruta=-1; S.ejer=-1; S.jug.forEach(J=>{ while(J.res.length<4) J.res.push(12); J.bajas=0; }); }
-function migra(S){ if(S.v>=3||S.modo==='enigma') return S; numera(S); catan(S); return S; }
+function catan(S){ S.v=3; S.catan=1; S.ia2=1; S.ruta=-1; S.ejer=-1; S.jug.forEach(J=>{ while(J.res.length<4) J.res.push(12); J.bajas=0; }); }
+const MULT=[.65,.9,1.1]; // lo que ingresan los rivales según la dificultad
+function migra(S){ if(!S.ia2&&S.modo!=='enigma'){ S.ia2=1; S.jug.forEach(J=>{ if(!J.hum&&!J.barb) J.mult=Math.round((J.mult-.1)*100)/100; }); } if(S.varia==null&&S.modo!=='enigma') S.varia=S.tutor?0:1; if(S.v>=3||S.modo==='enigma') return S; numera(S); catan(S); return S; }
 function crea(S,j,tipo,i){ const u={id:S.sig++,tipo,j,i,hp:10,mov:true,atq:true,vet:false,bajas:0}; S.unidades.push(u); return u; }
 function libreJunto(S,c){ const f=vecinos(S,c.i).filter(k=>pisable(S.tiles[k])&&!unidadEn(S,k)&&!ciudadEn(S,k)&&!(S.tiles[k].fort&&duenoDe(S,k)!==c.j)); return f.length?f[0]:-1; }
 
@@ -164,13 +167,23 @@ function visible(S,j){ const v=new Uint8Array(S.tiles.length), m=(i,r)=>{for(con
 function explora(S){ const v=visible(S,0); let n=0; for(let i=0;i<v.length;i++) if(v[i]&&!S.expl[i]){S.expl[i]=1;n++;} return n; }
 
 /* ---------- Economía ---------- */
+/* Cosechas variables. Cada mejora rinde entre 1 y 4 (la mina, entre 2 y 5) y de media lo de siempre. Lo que dará se decide un turno antes,
+   así que el jugador lo ve venir. Las temporadas, buenas o malas, tocan a un recurso durante unos turnos y a todos los reinos por igual. */
+const varia=(t,b)=>Math.max(1-b,t.r||0);
+const TIRA={0:[.1,.3,.6],1:[0,.02,.25],'-1':[.4,.75,.95]}; // hasta dónde llega cada resultado: −2, −1, 0 y, si no, +1
+function rinde(S,t,nuevo){ const k=MEJ[t.mej].da.findIndex(v=>v>0), T=S.tmp, s=T&&T.k===k?T.s:0; if(!nuevo&&rnd(S)>=.5) return; const x=rnd(S), a=TIRA[s]; t.r=x<a[0]?-2:x<a[1]?-1:x<a[2]?0:1; }
+function temporada(S,ev){ if(S.tmp){ if(--S.tmp.n>0) return -1; const k=S.tmp.k; ev.push({e:'temporadaFin',k,s:S.tmp.s}); S.tmp=null; S.calma=S.turno+3; return k; }
+  if(S.turno<4||S.turno<(S.calma||0)||rnd(S)>=.16) return -1; const x=rnd(S); S.tmp={k:x<.4?0:x<.55?1:x<.85?2:3,s:rnd(S)<.58?-1:1,n:3+ri(S,3)}; ev.push({e:'temporada',...S.tmp}); return S.tmp.k; }
+function cosecha(S,j,ev){ if(!S.varia) return; S.tiles.forEach((t,i)=>{ if(t.mej&&duenoDe(S,i)===j){ t.u=t.r||0; rinde(S,t); } }); if(j) return; const k=temporada(S,ev); if(k>=0) for(const t of S.tiles) if(t.mej&&MEJ[t.mej].da[k]) rinde(S,t,true); }
+/* Lo que dará una casilla en la próxima cosecha y lo que da de media */
+function rinden(S,i){ const t=S.tiles[i], D=t.mej&&MEJ[t.mej]; if(!D) return null; const J=S.jug[duenoDe(S,i)], k=D.da.findIndex(v=>v>0), x=J?(t.mej==='granja'&&J.tec.arado||t.mej==='serreria'&&J.tec.hachas||t.mej==='cantera'&&J.tec.picos?1:0)+(t.mej==='mina'&&J.tec.picos?2:0):0; return {k,n:D.da[k]+varia(t,D.da[k])+x,media:D.da[k]+x,ult:D.da[k]+Math.max(1-D.da[k],t.u||0)+x}; }
 function ingresos(S,j){ const J=S.jug[j], r=[0,0,0,0]; if(J.barb) return r;
   for(const c of S.ciudades) if(c.j===j){ const b=c.niv-1+(c.cap?2:0); r[0]+=2+b; r[1]+=2+b; r[2]+=1+b; r[3]+=(c.cap?2:0)+(c.niv>=3?1:0); }
-  for(let i=0;i<S.tiles.length;i++){ const t=S.tiles[i]; if(t.mej&&t.c>=0&&S.ciudades[t.c].j===j){ const d=MEJ[t.mej].da; for(let k=0;k<4;k++) r[k]+=d[k];
+  for(let i=0;i<S.tiles.length;i++){ const t=S.tiles[i]; if(t.mej&&t.c>=0&&S.ciudades[t.c].j===j){ const d=MEJ[t.mej].da; for(let k=0;k<4;k++) if(d[k]) r[k]+=d[k]+varia(t,d[k]);
     if(t.mej==='granja'&&J.tec.arado)r[0]++; if(t.mej==='serreria'&&J.tec.hachas)r[1]++; if(t.mej==='mina'&&J.tec.picos)r[2]+=2; if(t.mej==='cantera'&&J.tec.picos)r[3]++; } }
-  if(J.bon==='oro') r[2]+=4;
+  if(J.bon==='oro') r[2]+=3;
   for(let k=0;k<4;k++) r[k]=Math.round(r[k]*J.mult);
-  r[0]-=S.unidades.filter(u=>u.j===j).length; return r; }
+  r[0]-=S.unidades.filter(u=>u.j===j&&!(J.bon==='infan'&&u.tipo==='lancero')).length; return r; }
 
 /* ---------- Movimiento ---------- */
 function puntos(S,u){ return UNI[u.tipo].mov+(S.jug[u.j].tec.caminos&&duenoDe(S,u.i)===u.j?1:0); }
@@ -195,7 +208,7 @@ function mover(S,u,i){ const al=alcance(S,u), d=al.get(i); if(!d||i===u.i||d.pas
 /* ---------- Combate ---------- */
 const EF=(a,b)=>{ if(a==='lancero'&&b==='jinete')return 1.7; if(a==='arquero'&&(b==='lancero'||b==='espada'))return 1.2; if((a==='jinete'||a==='shinobi')&&(b==='arquero'||b==='catapulta'||b==='fraile'))return 1.4; return 1; };
 const EFM={lancero:.8,arquero:.5,jinete:.5,espada:1,catapulta:2.2,fraile:0,shinobi:.6};
-function ataqueU(S,u){ const T=S.jug[u.j].tec; return UNI[u.tipo].atk+(u.vet?1:0)+(T.forja?1:0)+(u.tipo==='arquero'&&T.flechas?1:0)+(u.tipo==='jinete'&&T.herraduras?1:0)+(u.tipo==='catapulta'&&bon(S,u.j)==='canon'?1:0); }
+function ataqueU(S,u){ const T=S.jug[u.j].tec; return UNI[u.tipo].atk+(u.vet?1:0)+(T.forja?1:0)+(u.tipo==='arquero'&&T.flechas?1:0)+(u.tipo==='jinete'&&T.herraduras?1:0)+((u.tipo==='catapulta'||u.tipo==='arquero')&&bon(S,u.j)==='canon'?1:0); }
 function defensaU(S,u){ const T=S.jug[u.j].tec; return UNI[u.tipo].def+(u.vet?1:0)+(T.malla&&UNI[u.tipo].alc===1?1:0)+(bon(S,u.j)==='infan'&&(u.tipo==='lancero'||u.tipo==='espada')?1:0); }
 function objetivo(S,j,i){ const de=ciudadEn(S,i)||S.tiles[i].fort?duenoDe(S,i):-1, qu=unidadEn(S,i); if(enPaz(S,j,de)||(qu&&enPaz(S,j,qu.j))) return null; const c=ciudadEn(S,i); if(c&&c.j!==j&&c.hp>0) return {k:'ciudad',c}; const t=S.tiles[i]; if(t.fort&&duenoDe(S,i)!==j) return {k:'fort',f:t.fort}; const u=unidadEn(S,i); if(u&&u.j!==j) return {k:'unidad',u}; return null; }
 function defCiudad(S,c){ const g=unidadEn(S,c.i); return (c.j<0?1.2:1.5+c.niv*.5)+(c.j>=0&&S.jug[c.j].tec.sillares?1:0)+(g&&g.j===c.j?defensaU(S,g)*.4:0); }
@@ -220,20 +233,20 @@ function atacar(S,u,i){ if(u.atq||(u.tipo==='catapulta'&&u.mov)) return null; co
 function captura(S,c,u,ev){ const antes=c.j; c.j=u.j; c.mar=0; c.ent=9; u.mov=true; u.atq=true; c.hp=Math.ceil(maxHpC(S,c)*.4); if(!S.jug[u.j].barb) S.jug[u.j].res[2]+=antes<0?8:20;
   if(u.j===0)S.stats.tomadas++; reclama(S,c); ev.push({e:'captura',c:c.id,i:c.i,de:antes,a:u.j});
   if(antes>=0){ const era=c.cap; c.cap=false; const q=S.ciudades.filter(x=>x.j===antes);
-    if(S.modo==='asedio'&&era){ S.fin={gana:1,mot:'Ha caído tu capital.'}; return; }
+    if(S.modo==='asedio'&&era){ S.fin={gana:1,mot:L('Ha caído '+c.nom+', tu capital.',c.nom+', your capital, has fallen.')}; return; }
     if(!q.length){ S.jug[antes].vivo=false; S.unidades=S.unidades.filter(x=>x.j!==antes); ev.push({e:'cae',j:antes}); }
     else if(era) q.sort((a,b)=>b.niv-a.niv)[0].cap=true; }
   fin(S); }
-function fin(S){ if(S.fin||S.modo==='asedio') return; if(!S.jug[0].vivo){S.fin={gana:1,mot:'Has perdido todas tus ciudades.'};return;}
-  if(S.jug.every(x=>x.id===0||!x.vivo)){S.fin={gana:0,mot:'No queda ningún reino en pie frente a ti.'};return;}
-  if(!S.catan){ for(const x of S.jug) if(S.ciudades.filter(c=>c.j===x.id).length>=meta(S)){ S.fin={gana:x.id,mot:'Domina casi todas las ciudades.'}; return; } return; }
-  for(const x of S.jug) if(x.vivo&&!x.barb&&gloria(S,x.id)>=metaG(S)){ S.fin={gana:x.id,mot:(x.id===0?'Has reunido ':x.nom+' ha reunido ')+gloria(S,x.id)+' puntos de gloria.'}; return; } }
+function fin(S){ if(S.fin||S.modo==='asedio') return; if(!S.jug[0].vivo){S.fin={gana:1,mot:L('Has perdido todas tus ciudades.','You have lost all your cities.')};return;}
+  if(S.jug.every(x=>x.id===0||!x.vivo)){S.fin={gana:0,mot:L('No queda ningún reino en pie frente a ti.','No other kingdom is left standing.')};return;}
+  if(!S.catan){ for(const x of S.jug) if(S.ciudades.filter(c=>c.j===x.id).length>=meta(S)){ S.fin={gana:x.id,mot:L('Domina casi todas las ciudades.','Holds almost every city.')}; return; } return; }
+  for(const x of S.jug) if(x.vivo&&!x.barb&&gloria(S,x.id)>=metaG(S)){ S.fin={gana:x.id,mot:(x.id===0?L('Has reunido ','You reached '):x.nom+L(' ha reunido ',' reached '))+gloria(S,x.id)+L(' puntos de gloria.',' glory.')}; return; } }
 const metaG=S=>S.metaG||({130:10,221:12,336:14}[S.W*S.H]||12);
-function desglose(S,j){ const cs=S.ciudades.filter(c=>c.j===j), J=S.jug[j]; return [['Ciudades',cs.length],['Ciudades de nivel 3 o más',cs.filter(c=>c.niv>=3).length],['Época',J.edad],['Red de caminos más larga',S.ruta===j?2:0],['Mayor ejército',S.ejer===j?2:0]]; }
+function desglose(S,j){ const cs=S.ciudades.filter(c=>c.j===j), J=S.jug[j]; return [['Ciudades',cs.length],['Ciudades de nivel 3 o más',cs.filter(c=>c.niv>=3).length],['Época',J.edad],['Más caminos unidos que nadie',S.ruta===j?2:0],['Más enemigos vencidos que nadie',S.ejer===j?2:0]]; }
 const gloria=(S,j)=>desglose(S,j).reduce((a,x)=>a+x[1],0);
 function red(S,j){ const v=new Set(); let m=0; S.tiles.forEach((t,i)=>{ if(t.cam!==j||v.has(i)) return; let n=0; const q=[i]; v.add(i); while(q.length){ const k=q.pop(); if(S.tiles[k].cam===j) n++; for(const z of vecinos(S,k)) if(!v.has(z)&&(S.tiles[z].cam===j||(ciudadEn(S,z)&&ciudadEn(S,z).j===j))){ v.add(z); q.push(z); } } m=Math.max(m,n); }); return m; }
-function premio(S,ev,campo,min,val,nom){ const a=S[campo], x=S.jug.filter(z=>z.vivo&&!z.barb).map(z=>[z.id,val(z.id)]).sort((p,q)=>q[1]-p[1]); const tiene=a>=0&&S.jug[a].vivo?val(a):0; if(a>=0&&tiene<min) S[campo]=-1; const [g,n]=x[0]||[-1,0]; if(n>=min&&g!==a&&n>(a>=0&&tiene>=min?tiene:0)){ S[campo]=g; ev.push({e:'premio',j:g,nom}); } }
-const caminosP=(S,ev)=>premio(S,ev,'ruta',5,j=>red(S,j),'la red de caminos más larga'), ejercito=(S,ev)=>premio(S,ev,'ejer',3,j=>S.jug[j].bajas,'el mayor ejército');
+function premio(S,ev,campo,min,val,nom){ const a=S[campo], x=S.jug.filter(z=>z.vivo&&!z.barb).map(z=>[z.id,val(z.id)]).sort((p,q)=>q[1]-p[1]); const tiene=a>=0&&S.jug[a].vivo?val(a):0; if(a>=0&&tiene<min) S[campo]=-1; const [g,n]=x[0]||[-1,0]; if(n>=min&&g!==a&&n>(a>=0&&tiene>=min?tiene:0)){ S[campo]=g; ev.push({e:'premio',j:g,campo,nom}); } }
+const caminosP=(S,ev)=>premio(S,ev,'ruta',5,j=>red(S,j),'más caminos unidos que nadie'), ejercito=(S,ev)=>premio(S,ev,'ejer',3,j=>S.jug[j].bajas,'más enemigos vencidos que nadie');
 const meta=S=>Math.ceil(S.ciudades.length*.75);
 
 /* ---------- Acciones de reino ---------- */
@@ -266,28 +279,29 @@ function finTurno(S){ const ev=[], j=S.actual; if(S.fin) return ev; if(!S.jug[j]
   do{ S.actual++; if(S.actual>=S.jug.length){S.actual=0;S.turno++;} }while(!S.jug[S.actual].vivo);
   inicio(S,S.actual,ev); return ev; }
 function inicio(S,j,ev){ const J=S.jug[j];
-  if(S.modo==='asedio'&&j===0&&S.turno>S.hasta){ S.fin={gana:0,mot:'Has resistido los '+S.hasta+' turnos de asedio.'}; return; }
+  if(S.modo==='asedio'&&j===0&&S.turno>S.hasta){ S.fin={gana:0,mot:L('Has resistido los '+S.hasta+' turnos de asedio.','You held out for all '+S.hasta+' turns of the siege.')}; return; }
   for(const u of S.unidades) if(u.j===j){u.mov=false;u.atq=false;}
   if(J.barb){ ola(S,ev); return; }
-  const g=ingresos(S,j); for(let k=0;k<4;k++) J.res[k]+=g[k];
+  const g=ingresos(S,j); for(let k=0;k<4;k++) J.res[k]+=g[k]; cosecha(S,j,ev);
   if(J.res[0]<0){ J.res[0]=0; for(const u of S.unidades.filter(u=>u.j===j)) u.hp=Math.max(1,u.hp-2); ev.push({e:'hambre',j}); }
   for(const c of S.ciudades) if(c.j===j){ c.ent=0; if(!vecinos(S,c.i).some(n=>{const u=unidadEn(S,n);return u&&u.j!==j;})) c.hp=Math.min(maxHpC(S,c),c.hp+3);
-    if(c.mar){ c.mar--; if(c.mar===0){ S.fin={gana:j,mot:j===0?'Tu maravilla sigue en pie. El mundo se rinde ante ella.':'La maravilla de '+J.nom+' ha resistido.'}; return; } ev.push({e:'mar',j,i:c.i,q:c.mar}); } }
+    if(c.mar){ c.mar--; if(c.mar===0){ S.fin={gana:j,mot:j===0?L('Tu gran obra sigue en pie. El mundo se rinde ante ella.','Your wonder still stands. The world bows to it.'):L('La gran obra de '+J.nom+' ha resistido.','The wonder of '+J.nom+' has held.')}; return; } ev.push({e:'mar',j,i:c.i,q:c.mar}); } }
   if(j===0) S.tiles.forEach((t,i)=>{ if(t.fort&&t.fort.hp<t.fort.max&&!vecinos(S,i).some(n=>{const u=unidadEn(S,n);return u&&u.j!==duenoDe(S,i);})) t.fort.hp=Math.min(t.fort.max,t.fort.hp+2); }); }
 
 /* ---------- Treguas ---------- */
 const fuerza=(S,j)=>S.unidades.reduce((n,u)=>n+(u.j===j?UNI[u.tipo].atk*u.hp/10:0),0)+S.ciudades.filter(c=>c.j===j).length*2;
 const costeTregua=S=>[0,0,25+15*S.jug[0].edad];
-function tregua(S,j){ if(!S.jug[j].vivo||enPaz(S,0,j)||(S.enfado[j]||0)>S.turno||!puede(S,0,costeTregua(S))) return null; if(S.jug.filter(x=>x.vivo&&!x.barb).length<3) return {no:'Sois los últimos en pie: no hay tregua que valga.'};
-  S.enfado[j]=S.turno+4; if(fuerza(S,j)>1.7*fuerza(S,0)) return {no:S.jug[j].nom+' se ve más fuerte que tú y la rechaza.'}; if(S.ciudades.filter(c=>c.j===0).length>=meta(S)*.7) return {no:S.jug[j].nom+' teme tu dominio y la rechaza.'};
-  paga(S,0,costeTregua(S)); S.paz[clave(0,j)]=S.turno+8; S.enfado[j]=S.turno+14; return {si:'Tregua con '+S.jug[j].nom+' durante 8 turnos.'}; }
+function tregua(S,j){ if(!S.jug[j].vivo||enPaz(S,0,j)||(S.enfado[j]||0)>S.turno||!puede(S,0,costeTregua(S))) return null; if(S.jug.filter(x=>x.vivo&&!x.barb).length<3) return {no:L('Sois los últimos en pie: no hay tregua que valga.','You two are the last ones standing: no truce now.')};
+  S.enfado[j]=S.turno+4; if(fuerza(S,j)>1.7*fuerza(S,0)) return {no:S.jug[j].nom+L(' se ve más fuerte que tú y la rechaza.',' feels stronger than you and refuses.')}; if(S.ciudades.filter(c=>c.j===0).length>=meta(S)*.7) return {no:S.jug[j].nom+L(' teme tu dominio y la rechaza.',' fears your power and refuses.')};
+  paga(S,0,costeTregua(S)); S.paz[clave(0,j)]=S.turno+8; S.enfado[j]=S.turno+14; return {si:L('Tregua con '+S.jug[j].nom+' durante 8 turnos.','Truce with '+S.jug[j].nom+' for 8 turns.')}; }
 
 /* ---------- Asedio ---------- */
 const LADOS=['norte','este','sur','oeste'];
-function prepOla(S,t){ const n=Math.round((2+t*(.38+.1*S.dif))*(t>=S.hasta-1?1.4:1)); const lados=[ri(S,4)]; if(t>=7&&rnd(S)<.35+S.dif*.2){const o=(lados[0]+1+ri(S,3))%4; lados.push(o);} S.prox={t,n,lados}; }
+const cadaOla=S=>S.dif>1?2:3, finOlas=S=>S.hasta-4; // la última oleada llega con tiempo de combatir
+function prepOla(S,t){ const n=Math.round((2+t*(.38+.1*S.dif))*(S.olaK||1)*(S.dif?1:.8)*(t+cadaOla(S)>finOlas(S)?1.4:1)); const lados=[ri(S,4)]; if(t>=7&&rnd(S)<.35+S.dif*.2){const o=(lados[0]+1+ri(S,3))%4; lados.push(o);} S.prox={t,n,lados}; }
 function ola(S,ev){ const P=S.prox; if(!P||S.turno<P.t) return; const {W,H}=S, en={0:i=>((i/W)|0)<=1,1:i=>i%W>=W-2,2:i=>((i/W)|0)>=H-2,3:i=>i%W<=1}; const cap=componente(S,S.ciudades[0].i);
-  for(let k=0;k<P.n;k++){ const L=P.lados[k%P.lados.length]; const f=[...cap].filter(i=>en[L](i)&&!unidadEn(S,i)&&duenoDe(S,i)<0); if(!f.length) continue; const T=S.turno,x=rnd(S); const tipo=T>=9&&k%5===4?'catapulta':T>=12&&x<.3?'espada':T>=6&&x<.5?'jinete':x<.72?'lancero':'arquero'; const u=crea(S,1,tipo,f[ri(S,f.length)]); u.mov=u.atq=false; }
-  S.jug[1].tec=S.turno>=14&&S.dif>0?{malla:1,flechas:1}:{}; ev.push({e:'ola',lados:P.lados,n:P.n}); if(S.turno+2<=S.hasta) prepOla(S,S.turno+(S.dif>1?2:3)); else S.prox=null; }
+  for(let k=0;k<P.n;k++){ const L=P.lados[k%P.lados.length]; const f=[...cap].filter(i=>en[L](i)&&!unidadEn(S,i)&&duenoDe(S,i)<0); if(!f.length) continue; const q=S.turno/S.hasta,x=rnd(S); const tipo=q>=.4&&k%5===4?'catapulta':q>=.58&&x<.3?'espada':q>=.3&&x<.5?'jinete':x<.72?'lancero':'arquero'; const u=crea(S,1,tipo,f[ri(S,f.length)]); u.mov=u.atq=false; }
+  S.jug[1].tec=S.turno>=14&&S.dif>0?{malla:1,flechas:1}:{}; ev.push({e:'ola',lados:P.lados,n:P.n}); if(S.turno+cadaOla(S)<=finOlas(S)) prepOla(S,S.turno+cadaOla(S)); else S.prox=null; }
 
 /* ---------- Enigmas: tomar la ciudad en un turno ---------- */
 function enigma(E,tema){ const W=7,H=8, S={v:2,tema,paz:{},enfado:{},rng:1,W,H,modo:'enigma',dif:1,mision:-1,turno:1,actual:0,sig:99,fin:null,prox:null,hasta:0,stats:{bajas:0,perdidas:0,tomadas:0},expl:Array(W*H).fill(1),
@@ -296,6 +310,6 @@ function enigma(E,tema){ const W=7,H=8, S={v:2,tema,paz:{},enfado:{},rng:1,W,H,m
   unidades:E.u.map((u,k)=>({id:k+1,j:u[0],tipo:u[1],i:u[2],hp:u[3],mov:false,atq:false,vet:false,bajas:0})),
   jug:[0,1].map(j=>({id:j,nom:'',casa:j,bon:null,hum:!j,res:[0,0,0],edad:3,tec:{},vivo:true,mult:1}))}; for(const i of radio(S,E.c[0],2)) S.tiles[i].c=0; return S; }
 
-const M={CAMINO,migra,gloria,desglose,metaG,red,razon,puertos,enigma,enPaz,tregua,costeTregua,costeTec,costeEdad,edadU,tipos,UNI,MEJ,FORT,EDADES,TEC,MARAVILLA,REINOS,LADOS,nueva,vecinos,dist,radio,pisable,unidadEn,unidad,ciudadEn,duenoDe,maxHpC,maxHpU,huecos,usados,puede,ingresos,puntos,alcance,ruta,mover,ataqueU,defensaU,defCiudad,objetivo,pronostico,atacar,entrenar,opciones,construir,derribar,costeNiv,crecer,investigar,subirEdad,maravilla,cambiar,CAMBIO,finTurno,visible,explora,meta,rnd,ri,libreJunto};
+const M={MULT,fuerza,EF,EFM,CAMINO,migra,gloria,desglose,metaG,red,razon,puertos,enigma,enPaz,tregua,costeTregua,costeTec,costeEdad,edadU,tipos,UNI,MEJ,FORT,EDADES,TEC,MARAVILLA,REINOS,LADOS,nueva,vecinos,dist,radio,pisable,unidadEn,unidad,ciudadEn,duenoDe,maxHpC,maxHpU,huecos,usados,puede,ingresos,rinden,puntos,alcance,ruta,mover,ataqueU,defensaU,defCiudad,objetivo,pronostico,atacar,entrenar,opciones,construir,derribar,costeNiv,crecer,investigar,subirEdad,maravilla,cambiar,CAMBIO,finTurno,visible,explora,meta,rnd,ri,libreJunto};
 if(typeof module!=='undefined') module.exports=M; else root.M=M;
 })(typeof self!=='undefined'?self:this);
