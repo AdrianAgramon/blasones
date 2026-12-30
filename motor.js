@@ -118,6 +118,7 @@ function genera(S,op){
   if(asedio){ const cen=((H/2)|0)*W+((W/2)|0); caps=[cand.sort((a,b)=>dist(S,a,cen)-dist(S,b,cen))[0]]; }
   else { let bm=-1; for(let k=0;k<60;k++){ const p=[]; while(p.length<n)p.push(cand[ri(S,cand.length)]); let d=99; for(let a=0;a<n;a++)for(let b=a+1;b<n;b++)d=Math.min(d,dist(S,p[a],p[b])); if(d>bm){bm=d;caps=p;} }
     if(bm<(n>2?6:7)) return false;
+    if(op.hueco&&op.tam&&op.tam!=='p'&&caps.some(i=>radio(S,i,4).filter(k=>mejor.has(k)).length<30)) return false; // nadie empieza arrinconado (hueco: solo en mapas creados desde la 3.4.1, para no cambiar los ya empezados)
     // el jugador empieza abajo
     caps.sort((a,b)=>b-a); }
   const nom=(op.nombres||NOMBRES).slice(); for(let k=nom.length-1;k>0;k--){const z=ri(S,k+1);[nom[k],nom[z]]=[nom[z],nom[k]];}
@@ -222,7 +223,7 @@ function pronostico(S,u,i,desde){ const o=objetivo(S,u.j,i); if(!o) return null;
 function baja(S,u,ev,por){ S.unidades=S.unidades.filter(x=>x!==u); ev.push({e:'muere',id:u.id,i:u.i,j:u.j,tipo:u.tipo});
   if(u.j===0)S.stats.perdidas++; if(por&&por.j===0)S.stats.bajas++; if(por&&S.catan&&por.j>=0&&!S.jug[por.j].barb){ S.jug[por.j].bajas++; ejercito(S,ev); }
   if(por&&por.hp>0&&S.unidades.includes(por)){ por.bajas++; if(por.bajas>=2&&!por.vet){por.vet=true;por.hp=Math.min(14,por.hp+4);ev.push({e:'vet',id:por.id,i:por.i,j:por.j});} } }
-function atacar(S,u,i){ if(u.atq||(u.tipo==='catapulta'&&u.mov)) return null; const p=pronostico(S,u,i); if(!p) return null; if(p.convierte){ const v=p.o.u, de=v.j; v.j=u.j; v.mov=v.atq=true; u.mov=u.atq=true; if(u.j===0)S.stats.bajas++; if(de===0)S.stats.perdidas++; return [{e:'convierte',id:v.id,por:u.id,de:u.i,i,j:u.j,contra:de}]; } const ev=[{e:'ataca',id:u.id,j:u.j,tipo:u.tipo,de:u.i,a:i,dano:p.dano,ret:Math.min(p.ret,u.hp)}]; u.atq=true; u.mov=true;
+function atacar(S,u,i){ if(u.atq||(u.tipo==='catapulta'&&u.mov)) return null; const p=pronostico(S,u,i); if(!p) return null; if(p.convierte){ const v=p.o.u, de=v.j; v.j=u.j; v.mov=v.atq=true; u.mov=u.atq=true; if(u.j===0)S.stats.bajas++; if(de===0)S.stats.perdidas++; const ev=[{e:'convierte',id:v.id,por:u.id,de:u.i,i,j:u.j,contra:de}], c=ciudadEn(S,i); if(c&&c.j===de&&c.hp<=0) captura(S,c,v,ev); return ev; } const ev=[{e:'ataca',id:u.id,j:u.j,tipo:u.tipo,de:u.i,a:i,dano:p.dano,ret:Math.min(p.ret,u.hp)}]; u.atq=true; u.mov=true;
   const entra=()=>{ const c=ciudadEn(S,i); if(c&&c.j!==u.j&&c.hp<=0&&!unidadEn(S,i)&&UNI[u.tipo].alc===1){ ev.push({e:'mueve',id:u.id,j:u.j,ruta:[u.i,i]}); u.i=i; captura(S,c,u,ev); } };
   const contra=p.o.k==='unidad'?p.o.u:null; ev[0].contra=contra?contra.j:duenoDe(S,i);
   if(p.o.k==='unidad'){ p.o.u.hp-=p.bruto; if(p.o.u.hp<=0){ baja(S,p.o.u,ev,u); entra(); } }
@@ -231,10 +232,10 @@ function atacar(S,u,i){ if(u.atq||(u.tipo==='catapulta'&&u.mov)) return null; co
   if(p.ret){ u.hp-=p.ret; if(u.hp<=0) baja(S,u,ev,contra); }
   return ev; }
 function captura(S,c,u,ev){ const antes=c.j; c.j=u.j; c.mar=0; c.ent=9; u.mov=true; u.atq=true; c.hp=Math.ceil(maxHpC(S,c)*.4); if(!S.jug[u.j].barb) S.jug[u.j].res[2]+=antes<0?8:20;
-  if(u.j===0)S.stats.tomadas++; reclama(S,c); ev.push({e:'captura',c:c.id,i:c.i,de:antes,a:u.j});
+  if(u.j===0)S.stats.tomadas++; reclama(S,c); if(S.catan) S.tiles.forEach(t=>{ if(t.c===c.id&&t.cam!=null) t.cam=u.j; }); ev.push({e:'captura',c:c.id,i:c.i,de:antes,a:u.j});
   if(antes>=0){ const era=c.cap; c.cap=false; const q=S.ciudades.filter(x=>x.j===antes);
     if(S.modo==='asedio'&&era){ S.fin={gana:1,mot:L('Ha caído '+c.nom+', tu capital.',c.nom+', your capital, has fallen.')}; return; }
-    if(!q.length){ S.jug[antes].vivo=false; S.unidades=S.unidades.filter(x=>x.j!==antes); ev.push({e:'cae',j:antes}); }
+    if(!q.length){ S.jug[antes].vivo=false; S.unidades=S.unidades.filter(x=>x.j!==antes); ev.push({e:'cae',j:antes}); if(S.catan) ejercito(S,ev); }
     else if(era) q.sort((a,b)=>b.niv-a.niv)[0].cap=true; }
   fin(S); }
 function fin(S){ if(S.fin||S.modo==='asedio') return; if(!S.jug[0].vivo){S.fin={gana:1,mot:L('Has perdido todas tus ciudades.','You have lost all your cities.')};return;}

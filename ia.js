@@ -6,7 +6,7 @@ const {UNI,MEJ,TEC,EDADES}=M;
 const LL=['granja','serreria','mina','cantera'];
 function campo(S,meta){ const d=new Float32Array(S.tiles.length).fill(999), q=[meta]; d[meta]=0;
   while(q.length){ let b=0; for(let k=1;k<q.length;k++) if(d[q[k]]<d[q[b]])b=k; const i=q.splice(b,1)[0]; for(const n of M.vecinos(S,i)){ const t=S.tiles[n]; if(!M.pisable(t)) continue; const c=d[i]+(t.cam!=null&&S.tiles[i].cam!=null?.5:t.t==='llano'?1:1.7)+(t.fort?2:0); if(c<d[n]-.01){d[n]=c; if(!q.includes(n))q.push(n);} } } return d; }
-const amenazas=(S,j,r)=>S.ciudades.filter(c=>c.j===j).map(c=>({c,n:S.unidades.filter(u=>u.j!==j&&!M.enPaz(S,u.j,j)&&M.dist(S,u.i,c.i)<=r).length})).filter(x=>x.n).sort((a,b)=>b.n-a.n);
+const amenazas=(S,j,r)=>S.ciudades.filter(c=>c.j===j).map(c=>{ const v=S.unidades.filter(u=>u.j!==j&&!M.enPaz(S,u.j,j)&&M.dist(S,u.i,c.i)<=r), d=v.length&&campo(S,c.i); return {c,n:v.filter(u=>M.dist(S,u.i,c.i)<=UNI[u.tipo].alc||(d[u.i]<=r*2&&!M.ciudadEn(S,u.i)&&!S.tiles[u.i].fort)).length}; }).filter(x=>x.n).sort((a,b)=>b.n-a.n);
 
 function elige(S,j){ const J=S.jug[j], mias=S.unidades.filter(u=>u.j===j), n={}; mias.forEach(u=>n[u.tipo]=(n[u.tipo]||0)+1);
   const cs=S.ciudades.filter(c=>c.j===j); const cerca=S.unidades.filter(u=>u.j!==j&&cs.some(c=>M.dist(S,c.i,u.i)<=8)); const e={}; cerca.forEach(u=>e[u.tipo]=(e[u.tipo]||0)+1); const T=cerca.length||1;
@@ -41,8 +41,8 @@ function metaDe(S,j){ const cs=S.ciudades.filter(c=>c.j===j), us=S.unidades.filt
 
 function* tropas(S,j){ const J=S.jug[j], barb=J.barb; const orden={catapulta:0,fraile:5,shinobi:2,arquero:1,jinete:2,espada:3,lancero:4};
   const lista=S.unidades.filter(u=>u.j===j).sort((a,b)=>orden[a.tipo]-orden[b.tipo]).map(u=>u.id); const campos={}; const cam=i=>campos[i]||(campos[i]=campo(S,i));
-  let meta=barb?null:metaDe(S,j); const cap=S.ciudades.find(c=>c.j===j&&c.cap); let guardia=-1;
-  if(cap&&lista.length>4){ const g=S.unidades.filter(u=>u.j===j&&u.tipo!=='catapulta').sort((a,b)=>M.dist(S,a.i,cap.i)-M.dist(S,b.i,cap.i))[0]; if(g)guardia=g.id; }
+  let meta=barb?null:metaDe(S,j); const cap=S.ciudades.find(c=>c.j===j&&c.cap); let guardia=-1; const asalto=meta&&S.unidades.filter(u=>u.j===j&&M.dist(S,u.i,meta.i)<=4).length>=4;
+  const sitio=cap?S.unidades.filter(x=>x.j!==j&&!M.enPaz(S,x.j,j)&&M.dist(S,x.i,cap.i)<=3).length:0; if(cap&&(lista.length>4||sitio)){ const g=S.unidades.filter(u=>u.j===j&&u.tipo!=='catapulta').sort((a,b)=>M.dist(S,a.i,cap.i)-M.dist(S,b.i,cap.i))[0]; if(g)guardia=g.id; }
   const van={}, aldeas=()=>S.ciudades.filter(c=>c.j<0&&(van[c.id]||0)<3);
   for(const id of lista){ if(S.fin) return; const u=M.unidad(S,id); if(!u) continue; const al=M.alcance(S,u), A=UNI[u.tipo]; const enem=S.unidades.filter(x=>x.j!==j&&!M.enPaz(S,x.j,j));
     const peligro=i=>enem.reduce((a,x)=>{const d=M.dist(S,x.i,i),r=UNI[x.tipo]; return a+(d<=r.alc+r.mov?(d<=r.alc?1.4:.7)*r.atk/3:0);},0);
@@ -54,8 +54,8 @@ function* tropas(S,j){ const J=S.jug[j], barb=J.barb; const orden={catapulta:0,f
     for(const i of pos){ const pel=peligro(i); for(const t of obj){ if(M.dist(S,i,t)>A.alc) continue; const p=M.pronostico(S,u,t,i); if(!p) continue; let s;
         if(p.convierte) s=14+UNI[p.o.u.tipo].atk; else if(p.o.k==='unidad') s=p.dano*(1+UNI[p.o.u.tipo].atk*.12)+(p.mata?7:0);
         else if(p.o.k==='ciudad'){ s=p.dano*1.25+(p.mata&&A.alc===1&&!M.unidadEn(S,t)?40:p.mata?8:0)+(p.o.c.mar?6:0); if(meta&&p.o.c!==meta&&p.o.c.j>=0) s*=.7; }
-        else s=p.dano*.35+(p.mata?2:0);
-        s-=p.ret*.95+(p.muere?9:0)+pel*(A.alc>1?.7:.35)*(barb?.3:1); if(S.tiles[i].t!=='llano') s+=.4; if(A.alc>1) s+=M.dist(S,i,t)*.3; if(id===guardia&&M.dist(S,i,cap.i)>2) s-=6;
+        else s=p.dano*.35+(p.mata?2:0)+(asalto&&S.tiles[t].c===meta.id?p.dano*.35+2.5:0);
+        s-=p.ret*.95+(p.muere?9:0)+pel*(A.alc>1?.7:.35)*(barb?.3:1); if(S.tiles[i].t!=='llano') s+=.4; if(A.alc>1) s+=M.dist(S,i,t)*.3; if(id===guardia&&i!==cap.i) s-=sitio>1||cap.hp<14?9:M.dist(S,i,cap.i)>2?6:0;
         if(s>ms){ms=s;mj={i,t};} } }
     if(mj){ if(mj.i!==u.i){ const ev=M.mover(S,u,mj.i); if(ev) yield ev; } const ev=M.atacar(S,u,mj.t); if(ev) yield ev; continue; }
     // 3. moverse
@@ -66,7 +66,7 @@ function* tropas(S,j){ const J=S.jug[j], barb=J.barb; const orden={catapulta:0,f
       else if(id===guardia) dest=cap.i; else if(am) dest=am.c.i;
       else if(meta){ let mt=meta; if(!barb){ const v=aldeas().sort((a,b)=>cam(a.i)[u.i]-cam(b.i)[u.i])[0]; if(v&&cam(v.i)[u.i]<=9&&u.tipo!=='catapulta'){ mt=v; van[v.id]=(van[v.id]||0)+1; } } dest=mt.i; const f=cam(dest), cerca=S.unidades.filter(x=>x.j===j&&f[x.i]<=6.5).length, def=mt.j<0?0:S.unidades.filter(x=>x.j===mt.j&&M.dist(S,x.i,mt.i)<=3).length; const hace=mt.j<0?(mt.hp>6?2:1):Math.min(6,3+Math.ceil(def*.8)); if(cerca<hace&&S.turno%11<8) para=4.5; } }
     if(dest==null) continue; const f=cam(dest); let bi=u.i,bv=Math.max(f[u.i],para)+(M.unidadEn(S,u.i)&&0);
-    for(const i of al.keys()){ if(i===u.i||al.get(i).paso) continue; const v=Math.max(f[i],para)+peligro(i)*(A.alc>1?.8:barb?0:.25)-(S.tiles[i].t!=='llano'?.2:0); if(v<bv-.05){bv=v;bi=i;} }
+    for(const i of al.keys()){ if(i===u.i||al.get(i).paso) continue; const v=Math.max(f[i],para)+peligro(i)*(A.alc>1?(barb?.4:.8):barb?0:.25)-(S.tiles[i].t!=='llano'?.2:0); if(v<bv-.05){bv=v;bi=i;} }
     if(bi!==u.i){ const ev=M.mover(S,u,bi); if(ev) yield ev; const q=u.tipo!=='catapulta'&&!u.atq&&M.unidad(S,id); if(q&&!barb) {} } } }
 
 function* turno(S){ const j=S.actual, J=S.jug[j]; if(!J.barb) yield* reino(S,j); yield* tropas(S,j); if(!J.barb&&!S.fin) yield* reino(S,j); }
